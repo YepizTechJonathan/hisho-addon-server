@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- For a server Hisho updates (Fleet.yaml `server_updates`, Core's `hisho.server_update`): the Updates row shows the last
+  update, a reboot waiting on your OK and a stopped update, and has an **update now** button that starts Hisho's guarded
+  OS update for that server. On an older Core, or for any other server, the card stays read-only as before.
+
 ## 0.3.0
 
 - The authorized_keys line Sign in once adds (and the console line to paste) ends with `hisho@<machine>`, the

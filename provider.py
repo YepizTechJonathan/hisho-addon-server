@@ -156,9 +156,13 @@ def details(entries: dict[str, dict[str, Any]], ctx: Any) -> list[dict[str, Any]
             continue
         mem = (p.get("mem") or ["0 0"])[0].split()
         upd = p.get("updates") or []
+        busy = updating()
+        action = update_action(name, busy)
         items = [
             {"id": "updates", "name": f"Updates: {len(upd)} pending" + (" · reboot needed" if (p.get("reboot") or ["no"])[0] == "yes" else ""),
-             "state": "warn" if upd else "up", "facts": [u.split(" [")[0] for u in upd[:60]] or ["up to date"], "actions": []},
+             "state": "warn" if upd else "up",
+             "facts": update_facts(name, busy) + ([u.split(" [")[0] for u in upd[:60]] or ["up to date"]),
+             "actions": [action] if action else []},
             {"id": "disk", "name": "Disks", "state": "warn" if any(int((l.split() or ["0"])[4].rstrip("%") or 0) >= 85 for l in (p.get("disk") or []) if len(l.split()) >= 6) else "up",
              "facts": [f"{l.split()[5]}: {l.split()[2]} of {l.split()[1]} used ({l.split()[4]})" for l in p.get("disk") or [] if len(l.split()) >= 6],
              "actions": []},
@@ -205,7 +209,78 @@ def test(entry: dict[str, Any], ctx: Any) -> dict[str, Any]:
 
 
 def act(entries: dict[str, dict[str, Any]], ctx: Any, entry: str, item: str, action: str) -> dict[str, Any]:
-    return {"ok": False, "error": "this integration is read-only"}
+    """The only thing it changes: "update now" starts Hisho's guarded OS update for that server."""
+    su = _updates()
+    if item == "updates" and action == "update-now" and su is not None:
+        return su.start(os.environ.get("HISHO_ROOT") or "~/Hisho", entry, by="dashboard")
+    return {"ok": False, "error": "this integration only reads, besides Hisho's update now"}
+
+
+# ── Hisho's OS updates for a server (Core's hisho.server_update, 2026-11-03 and later) ──
+
+def _updates() -> Any:
+    """Core's ``hisho.server_update`` when it has it, else None (then the card stays read-only)."""
+    try:
+        from hisho import server_update
+    except ImportError:
+        return None
+    return server_update if hasattr(server_update, "start") else None
+
+
+def updating() -> dict[str, str]:
+    """Servers updating now (``{"*": ...}`` while the weekly run goes); empty on an older Core."""
+    su = _updates()
+    try:
+        return su.running() if su else {}
+    except Exception:  # noqa: BLE001 -- the card never fails over this
+        return {}
+
+
+def update_facts(name: str, busy: dict[str, str] | None = None) -> list[str]:
+    """Hisho's own updates for this server: waiting, last update, a reboot waiting on the owner, a problem."""
+    su = _updates()
+    if su is None:
+        return []
+    try:
+        st = su.host_status(name)
+    except Exception:  # noqa: BLE001
+        return []
+    now = ["updating now (Hisho's guarded update is running)"] if (busy or {}).get(su._name(name)) or "*" in (busy or {}) else []
+    if not st:
+        return now
+    import datetime as dt
+    from hisho import fleet_config
+    tz = fleet_config.owner_tz()
+
+    def when(t: Any) -> str:
+        return dt.datetime.fromtimestamp(float(t), tz).strftime("%b %-d, %-I:%M %p %Z")
+    last = st.get("last_update") or {}
+    out = now + ["Hisho updates it weekly (Sunday 3 AM)"
+                 + (f" · last updated {when(last['at'])}" + (", rebooted" if last.get("rebooted") else "")
+                    if last.get("at") else " · not updated by Hisho yet")]
+    if st.get("reboot_waiting"):
+        out.append(f"a reboot ({st['reboot_waiting']}) waits on your OK (Approvals)")
+    if st.get("problem"):
+        out.append(f"update stopped at {st['problem'].get('step')}: {str(st['problem'].get('reason'))[:160]} (Needs you)")
+    return out
+
+
+def update_action(name: str, busy: dict[str, str]) -> dict[str, Any] | None:
+    """"update now" on a server Hisho updates, unless an update is running."""
+    su = _updates()
+    if su is None or busy:
+        return None
+    try:
+        conf = su.settings().get(su._name(name))
+    except Exception:  # noqa: BLE001
+        return None
+    if not conf:
+        return None
+    return {"id": "update-now", "label": "update now",
+            "confirm": f"Update {conf['name']} now? Hisho checks it, notes its containers and websites, installs every "
+                       "waiting update (Docker included) and checks that each container and website is back; one "
+                       "that is not stops the run and lands in Needs you. It never reboots by itself: if a reboot is "
+                       "needed, an Approvals card asks. About 5-15 minutes; the weekly Sunday run does the same."}
 
 
 # ── sign in once ──────────────────────────────────────────────────────────

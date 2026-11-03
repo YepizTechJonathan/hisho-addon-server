@@ -39,6 +39,8 @@ available** on its Store card; **Roll back** returns to the version before.
 
 Its card shows a server with low disk, failed services or a website down. Its page (**Add-ons > Servers (SSH)**) has each server's OS, uptime, disk, memory, updates, containers and websites. It only reads; CrowdSec and UniFi use its entries.
 
+A server named under Fleet.yaml `server_updates` also gets Hisho's guarded OS updates (Hisho 2026-11-03 and later): its Updates row says when Hisho last updated it and whether a reboot waits on your OK, and has an **update now** button (the same run as the weekly one and Semaphore's per-server button). Hisho never reboots it by itself; an Approvals card asks.
+
 ## Settings
 
 The page (**Add-ons > Servers (SSH)**) lists the SSH servers it finds on your network; **Use this** fills in the

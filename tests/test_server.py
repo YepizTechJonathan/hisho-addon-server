@@ -44,6 +44,32 @@ def test_the_server_integration_reads_a_probe_and_flags_problems(fleet, monkeypa
     assert disk["state"] == "warn" and disk["facts"] == ["/: 90G of 100G used (90%)"]
 
 
+
+def test_a_server_hisho_updates_shows_its_update_line_and_update_now(fleet, monkeypatch, tmp_path):
+    from hisho import server_update as su
+    monkeypatch.setenv("HISHO_STATE_DIR", str(tmp_path / "state"))   # never the machine's own update state
+    srv = addons.get("server")
+    mod = addons.provider(srv)
+    probe = {"os": ["Ubuntu 24.04 LTS"], "mem": ["8000 3000"], "updates": ["docker-ce/noble 5:29.9.2 amd64 [upgradable from: 5:29.7.2]"],
+             "reboot": ["yes"]}
+    monkeypatch.setattr(mod, "probe", lambda entry: probe)
+    monkeypatch.setattr(su, "settings", lambda *a, **k: {"vps": {"name": "vps"}})
+    monkeypatch.setattr(su, "running", lambda deps=None: {})
+    su._set("vps", pending=1, reboot_waiting={"kernel": "6.8.0-147-generic"},
+            last_update={"at": 1_800_000_000, "status": "updated", "rebooted": False})
+    [sec] = mod.details({"vps": {"host": "203.0.113.5", "user": "me"}}, None)
+    upd = sec["items"][0]
+    assert upd["facts"][0].startswith("Hisho updates it weekly (Sunday 3 AM) · last updated ")
+    assert upd["facts"][1] == "a reboot (6.8.0-147-generic) waits on your OK (Approvals)"
+    assert [a["id"] for a in upd["actions"]] == ["update-now"] and "never reboots by itself" in upd["actions"][0]["confirm"]
+    started = []
+    monkeypatch.setattr(su, "start", lambda root, host, by="": started.append((host, by)) or {"ok": True})
+    assert mod.act({}, None, "vps", "updates", "update-now")["ok"] and started == [("vps", "dashboard")]
+    # a server Hisho does not update: no button, the card stays read-only
+    monkeypatch.setattr(su, "settings", lambda *a, **k: {})
+    [sec] = mod.details({"other": {"host": "203.0.113.6", "user": "me"}}, None)
+    assert sec["items"][0]["actions"] == [] and not mod.act({}, None, "other", "disk", "x")["ok"]
+
 # ── Find it / Sign in once ────────────────────────────────────────────────
 
 PUB = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHisHoTestKeyBlob000000000000000000000000000 hisho@core"
