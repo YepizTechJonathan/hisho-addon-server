@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- A server without Docker (a Raspberry Pi speaker) no longer shows a Docker warning: the Docker check runs only where docker is installed.
+
 ## 0.4.0
 
 - For a server Hisho updates (Fleet.yaml `server_updates`, Core's `hisho.server_update`): the Updates row shows the last

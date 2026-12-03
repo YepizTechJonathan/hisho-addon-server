@@ -41,7 +41,7 @@ echo '##updates'; if command -v apt >/dev/null; then apt list --upgradable 2>/de
   elif command -v dnf >/dev/null; then dnf -q check-update 2>/dev/null; fi
 echo '##reboot'; [ -f /var/run/reboot-required ] && echo yes || echo no
 echo '##failed'; systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}'
-echo '##docker'; SUDO docker ps -a --format '{{.Names}}|{{.Image}}|{{.Status}}' 2>&1 | head -200
+echo '##docker'; command -v docker >/dev/null && SUDO docker ps -a --format '{{.Names}}|{{.Image}}|{{.Status}}' 2>&1 | head -200
 """
 
 
