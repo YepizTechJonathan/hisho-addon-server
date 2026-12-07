@@ -322,3 +322,25 @@ def test_remove_through_core_forgets_the_entry(addon, remote, monkeypatch):
     assert out["ok"], out
     assert "web1" not in (addons.read_config("server").get("entries") or {})
     assert ak.read_text().splitlines() == [OWNER, LIVE, NEAR]
+
+
+def test_updates_every_answers_from_the_last_list_until_it_is_that_old(monkeypatch, tmp_path):
+    """A Pi Zero speaker cut its audio while apt listed updates on every check (about twice a minute, 2026-12-07):
+    with updates_every the server makes the list once in that many hours and answers from it in between."""
+    import provider as srv
+    home, bin_ = tmp_path / "home", tmp_path / "bin"
+    home.mkdir(); bin_.mkdir()
+    (bin_ / "apt").write_text("#!/bin/sh\necho Listing...\necho \"pkg$(cat $HOME/n)/x 2 arm64\"\n")
+    (bin_ / "apt").chmod(0o755)
+    monkeypatch.setattr(srv, "_trust", lambda entry: None)
+    monkeypatch.setattr(srv, "_ssh_args", lambda entry: [])
+    real = subprocess.run
+    env = {"HOME": str(home), "PATH": f"{bin_}:/usr/bin:/bin"}
+    monkeypatch.setattr(srv.subprocess, "run", lambda args, **kw: real(["bash", "-s"], input=kw["input"], env=env,
+                                                                       capture_output=True, text=True))
+    seen = []
+    for n in (1, 2):
+        (home / "n").write_text(str(n))
+        seen.append(srv.probe({"host": "speaker1", "user": "u", "updates_every": 24})["updates"])
+    assert seen == [["pkg1/x 2 arm64"], ["pkg1/x 2 arm64"]]          # the second check: last list, apt not run
+    assert srv.probe({"host": "s", "user": "u"})["updates"] == ["pkg2/x 2 arm64"]   # no setting: every check

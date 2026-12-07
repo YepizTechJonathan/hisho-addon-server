@@ -21,6 +21,7 @@ feed Hisho's machine list (`hisho inventory`) and other add-ons (CrowdSec, UniFi
   - `host_key` (str, optional)
   - `sudo` (bool, optional)
   - `sites` (str, optional)
+  - `updates_every` (int, optional)
   - `note` (str, optional)
   - `made` (map, optional)
 

@@ -37,8 +37,11 @@ echo '##os'; . /etc/os-release 2>/dev/null; echo "$PRETTY_NAME"; uname -r
 echo '##uptime'; uptime -p 2>/dev/null || uptime
 echo '##disk'; df -hP -x tmpfs -x devtmpfs -x overlay -x squashfs 2>/dev/null | tail -n +2
 echo '##mem'; free -m | awk '/^Mem:/ {print $2, $3}'
-echo '##updates'; if command -v apt >/dev/null; then apt list --upgradable 2>/dev/null | tail -n +2;
-  elif command -v dnf >/dev/null; then dnf -q check-update 2>/dev/null; fi
+echo '##updates'; u=~/.cache/hisho-updates; mkdir -p ~/.cache
+if [ -z "$(find "$u" -mmin -EVERY 2>/dev/null)" ]; then
+  if command -v apt >/dev/null; then apt list --upgradable 2>/dev/null | tail -n +2;
+  elif command -v dnf >/dev/null; then dnf -q check-update 2>/dev/null; fi > "$u.new"; mv "$u.new" "$u"; fi
+cat "$u"
 echo '##reboot'; [ -f /var/run/reboot-required ] && echo yes || echo no
 echo '##failed'; systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}'
 echo '##docker'; command -v docker >/dev/null && SUDO docker ps -a --format '{{.Names}}|{{.Image}}|{{.Status}}' 2>&1 | head -200
@@ -82,7 +85,10 @@ def _trust(entry: dict[str, Any]) -> None:
 
 def probe(entry: dict[str, Any]) -> dict[str, list[str]]:
     _trust(entry)
-    script = PROBE.replace("SUDO ", "sudo -n " if entry.get("sudo") else "")
+    # the update list is the heavy part (apt reads every package list: a Pi Zero speaker cut its audio): with
+    # updates_every (hours) the server answers from the list it made last, made again once it is that old
+    every = max(0, int(float(entry.get("updates_every") or 0) * 60))
+    script = PROBE.replace("SUDO ", "sudo -n " if entry.get("sudo") else "").replace("-mmin -EVERY", f"-mmin -{every}")
     res = subprocess.run(_ssh_args(entry) + ["bash -s"], input=script, capture_output=True, text=True, timeout=60)
     if res.returncode and not res.stdout:
         raise RuntimeError((res.stderr.strip() or "ssh failed")[-200:])

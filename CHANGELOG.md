@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2
+
+- `updates_every` (hours) per server: the update list (apt) is made once in that many hours and the checks in between answer from it. The Pi speakers use 24: apt on every check, about twice a minute, cut a Pi Zero's audio.
+
 ## 0.4.1
 
 - A server without Docker (a Raspberry Pi speaker) no longer shows a Docker warning: the Docker check runs only where docker is installed.
