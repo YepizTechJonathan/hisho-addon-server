@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import os
 import re
 import shlex
@@ -215,11 +216,41 @@ def test(entry: dict[str, Any], ctx: Any) -> dict[str, Any]:
 
 
 def act(entries: dict[str, dict[str, Any]], ctx: Any, entry: str, item: str, action: str) -> dict[str, Any]:
-    """The only thing it changes: "update now" starts Hisho's guarded OS update for that server."""
+    """The only things it changes: "update now" starts Hisho's guarded OS update for that server, and "set up
+    updates" prepares it (sudo without a password for its user)."""
     su = _updates()
     if item == "updates" and action == "update-now" and su is not None:
         return su.start(os.environ.get("HISHO_ROOT") or "~/Hisho", entry, by="dashboard")
+    if item == "updates" and action == "setup-updates" and su is not None and hasattr(su, "prepare"):
+        raw = str(getattr(ctx, "input", "") or "")
+        try:
+            values = json.loads(raw) if raw.startswith("{") else {}
+        except ValueError:
+            values = {}
+        res = su.prepare(os.environ.get("HISHO_ROOT") or "~/Hisho", entry,
+                         password=str(values.get("password") or ""), by="dashboard")
+        return {**res, "hide_input": True}   # the user's password: never in the journal
     return {"ok": False, "error": "this integration only reads, besides Hisho's update now"}
+
+
+def needs(entries: dict[str, dict[str, Any]], ctx: Any, entry: str, item: str, action: str) -> dict[str, Any] | None:
+    """What "update now" needs first, for Core to offer "set up updates" in its place until it is there (the owner,
+    2026-12-11: Hisho offers no update it hasn't prepared): Hisho's key logs in and the user may run sudo without a
+    password (``hisho.server_update.ready``, from what Hisho already knows). None when ready."""
+    su = _updates()
+    if action != "update-now" or su is None or not hasattr(su, "ready"):
+        return None
+    why = su.ready(entry)
+    if why is None:
+        return None
+    user = (entries.get(entry) or {}).get("user") or "the user"
+    return {"id": "setup-updates", "label": "set up updates", "why": why, "title": f"Set up updates for {entry}",
+            "submit": "Set up",
+            "note": f"Every update step runs with sudo, so Hisho checks that {user} may use it without a password. If "
+                    f"sudo asks for one, type {user}'s password once: Hisho adds the rule /etc/sudoers.d/hisho-updates "
+                    "(checked with visudo first). The password is used once and not kept.",
+            "form": [{"name": "password", "label": f"{user}'s password (only if Hisho asks)", "type": "password",
+                      "placeholder": "empty first; used once, never kept"}]}
 
 
 # ── Hisho's OS updates for a server (Core's hisho.server_update, 2026-11-03 and later) ──

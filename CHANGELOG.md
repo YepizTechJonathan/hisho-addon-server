@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- Hisho offers "update now" only once it has prepared it (Jonathan, 2026-12-11). Until Hisho knows its key logs in
+  and the user may run sudo without a password, the Updates row shows **set up updates** instead, with why. It checks
+  sudo with Hisho's key; if sudo asks for a password, the user's password typed once (not kept, never journaled)
+  adds `/etc/sudoers.d/hisho-updates`, checked with visudo first. Needs Hisho Core 2026-12-12
+  (`server_update.ready/prepare`); on an older Core nothing changes.
+
 ## 0.4.2
 
 - `updates_every` (hours) per server: the update list (apt) is made once in that many hours and the checks in between answer from it. The Pi speakers use 24: apt on every check, about twice a minute, cut a Pi Zero's audio.

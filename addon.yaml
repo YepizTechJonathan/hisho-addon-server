@@ -10,7 +10,7 @@ name: server
 kind: integration
 title: Servers (SSH)
 description: "Any Linux server you reach over SSH, on your network or on the internet (a VPS at DigitalOcean, IONOS, Hetzner...): health, updates, containers, websites."
-version: 0.4.2
+version: 0.5.0
 you_need:
   - "A Linux server you can reach over SSH: on your home network or the internet (a home server, a VPS, a cloud box)"
   - "A user on it and that user's password (used once to put Hisho's own SSH key there), or an SSH key on the Core machine that already logs in"

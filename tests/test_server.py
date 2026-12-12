@@ -70,6 +70,29 @@ def test_a_server_hisho_updates_shows_its_update_line_and_update_now(fleet, monk
     [sec] = mod.details({"other": {"host": "203.0.113.6", "user": "me"}}, None)
     assert sec["items"][0]["actions"] == [] and not mod.act({}, None, "other", "disk", "x")["ok"]
 
+def test_update_now_waits_for_set_up_updates_until_sudo_needs_no_password(fleet, monkeypatch, tmp_path):
+    """The owner, 2026-12-11: Hisho offers no update it hasn't prepared. Core shows needs()'s setup in update now's
+    place; the setup runs Core's prepare with the typed password, which is never journaled."""
+    from hisho import server_update as su
+    monkeypatch.setenv("HISHO_STATE_DIR", str(tmp_path / "state"))
+    mod = addons.provider(addons.get("server"))
+    entries = {"vps": {"host": "203.0.113.5", "user": "me"}}
+    monkeypatch.setattr(su, "ready", lambda name, conf=None: "sudo asks for a password")
+    need = mod.needs(entries, None, "vps", "updates", "update-now")
+    assert need["id"] == "setup-updates" and need["why"] == "sudo asks for a password"
+    assert need["form"][0]["type"] == "password" and "me's password" in need["form"][0]["label"]
+    assert mod.needs(entries, None, "vps", "disk", "x") is None
+    got = []
+    monkeypatch.setattr(su, "prepare", lambda root, name, **kw: got.append((name, kw)) or {"ok": True, "message": "set"})
+
+    class Ctx:
+        input = '{"password": "hunter2"}'
+    res = mod.act(entries, Ctx(), "vps", "updates", "setup-updates")
+    assert res["ok"] and res["hide_input"] and got == [("vps", {"password": "hunter2", "by": "dashboard"})]
+    monkeypatch.setattr(su, "ready", lambda name, conf=None: None)
+    assert mod.needs(entries, None, "vps", "updates", "update-now") is None
+
+
 # ── Find it / Sign in once ────────────────────────────────────────────────
 
 PUB = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHisHoTestKeyBlob000000000000000000000000000 hisho@core"
